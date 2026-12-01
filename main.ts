@@ -245,7 +245,7 @@ function sc(s){
   const p=pb[k];
   if(!p||p.l>22)continue;
   if(!pf(rc(s,W[p.r])))continue;
-  const nb=k===0?(p0<=16?1e6:p0<=18?25e5:5e6):k===1?(p0<=16?0:p0<=18?1e6:15e5):k===4?2e6:4e6;
+  const nb=k===0?(p0<=16?65e4:p0<=18?17e5:32e5):k===1?(p0<=16?0:p0<=18?65e4:95e4):k===4?1e6:32e5;
   if(!nb)continue;
   const res=s3(st(),nb);
   upd(p.r,res.mv);
