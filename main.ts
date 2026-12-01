@@ -1,10 +1,10 @@
-// Rubik's Cube solver v2 — two-phase (Kociemba), written from scratch; golfed.
-// Face turns are fixed data (derived from 3D geometry, verified vs the spec);
-// pruning tables are built at runtime. Deterministic node budget, no clock.
+// Rubik's Cube solver v3 — two-phase (Kociemba) from scratch, golfed.
+// Face turns are fixed data (3D geometry, verified vs the spec); pruning
+// tables built at runtime. Deterministic node budgets, no clock.
 import{mkdirSync,readdirSync,readFileSync,writeFileSync}from'node:fs';
 import{join}from'node:path';
-const B=[[[3,0,1,2,4,5,6,7],[0,0,0,0,0,0,0,0],[3,0,1,2,4,5,6,7,8,9,10,11],[0,0,0,0,0,0,0,0,0,0,0,0]],[[4,1,2,0,7,5,6,3],[2,0,0,1,1,0,0,2],[8,1,2,3,11,5,6,7,4,9,10,0],[0,0,0,0,0,0,0,0,0,0,0,0]],[[1,5,2,3,0,4,6,7],[1,2,0,0,2,1,0,0],[0,9,2,3,4,8,6,7,1,5,10,11],[0,1,0,0,0,1,0,0,1,1,0,0]],[[0,1,2,3,5,6,7,4],[0,0,0,0,0,0,0,0],[0,1,2,3,5,6,7,4,8,9,10,11],[0,0,0,0,0,0,0,0,0,0,0,0]],[[0,2,6,3,4,1,5,7],[0,1,2,0,0,2,1,0],[0,1,10,3,4,5,9,7,8,2,6,11],[0,0,0,0,0,0,0,0,0,0,0,0]],[[0,1,3,7,4,5,2,6],[0,0,1,2,0,0,2,1],[0,1,2,11,4,5,6,10,8,9,3,7],[0,0,0,1,0,0,0,1,0,0,1,1]]];
-const CF=[[8,9,20],[6,18,38],[0,36,47],[2,45,11],[29,26,15],[27,44,24],[33,53,42],[35,17,51]],EF=[[5,10],[7,19],[3,37],[1,46],[32,16],[28,25],[30,43],[34,52],[23,12],[21,41],[50,39],[48,14]],CC=['URF','UFL','ULB','UBR','DFR','DLF','DBL','DRB'],EC=['UR','UF','UL','UB','DR','DF','DL','DB','FR','FL','BL','BR'],F='URFDLB';
+const B="30124567000000003012456789ab000000000000|41207563200110028123b56749a0000000000000|15230467120021000923486715ab010001001100|01235674000000000123567489ab000000000000|026341570120021001a34597826b000000000000|0137452600120021012b456a8937000100010011".split('|').map(s=>{const a=[...s].map(c=>c.charCodeAt(0)-48>9?c.charCodeAt(0)-87:c.charCodeAt(0)-48);return[a.slice(0,8),a.slice(8,16),a.slice(16,28),a.slice(28)];});
+const CF=[8,9,20,6,18,38,0,36,47,2,45,11,29,26,15,27,44,24,33,53,42,35,17,51],EF=[5,10,7,19,3,37,1,46,32,16,28,25,30,43,34,52,23,12,21,41,50,39,48,14],CC='URFUFLULBUBRDFRDLFDBLDRB',EC='URUFULUBDRDFDLDBFRFLBLBR',F='URFDLB';
 let cp=[],co=[],ep=[],eo=[];
 function pf(s){
  if(!/^[URFDLB]{54}$/.test(s))return 0;
@@ -12,31 +12,26 @@ function pf(s){
  cp=[0,1,2,3,4,5,6,7];co=[0,0,0,0,0,0,0,0];ep=[0,1,2,3,4,5,6,7,8,9,10,11];eo=[0,0,0,0,0,0,0,0,0,0,0,0];
  let m=0;
  for(let i=0;i<8;i++){
-  let o=0;while(o<3&&s[CF[i][o]]!=='U'&&s[CF[i][o]]!=='D')o++;
+  let o=0;while(o<3&&s[CF[i*3+o]]!=='U'&&s[CF[i*3+o]]!=='D')o++;
   if(o===3)return 0;
-  const j=CC.findIndex(c=>c[0]===s[CF[i][o]]&&c[1]===s[CF[i][(o+1)%3]]&&c[2]===s[CF[i][(o+2)%3]]);
+  let j=-1;for(let c=0;c<8;c++)if(CC[c*3]===s[CF[i*3+o]]&&CC[c*3+1]===s[CF[i*3+(o+1)%3]]&&CC[c*3+2]===s[CF[i*3+(o+2)%3]]){j=c;break;}
   if(j<0||(m>>j)&1)return 0;m|=1<<j;cp[i]=j;co[i]=o;
  }
  m=0;
  for(let i=0;i<12;i++){
-  const a=s[EF[i][0]],b=s[EF[i][1]];
-  let j=EC.findIndex(c=>c[0]===a&&c[1]===b),o=0;
-  if(j<0){j=EC.findIndex(c=>c[0]===b&&c[1]===a);o=1;}
+  const a=s[EF[i*2]],b=s[EF[i*2+1]];
+  let j=-1,o=0;for(let c=0;c<12;c++)if(EC[c*2]===a&&EC[c*2+1]===b){j=c;break;}
+  if(j<0){for(let c=0;c<12;c++)if(EC[c*2]===b&&EC[c*2+1]===a){j=c;break;}o=1;}
   if(j<0||(m>>j)&1)return 0;m|=1<<j;ep[i]=j;eo[i]=o;
  }
- let t=0,u=0;
- for(let i=0;i<8;i++)t+=co[i];
- for(let i=0;i<12;i++)u+=eo[i];
- if(t%3||u%2)return 0;
- let pc=0,pe=0;
- for(let i=7;i>=1;i--)for(let j=i-1;j>=0;j--)if(cp[j]>cp[i])pc++;
- for(let i=11;i>=1;i--)for(let j=i-1;j>=0;j--)if(ep[j]>ep[i])pe++;
- return pc%2===pe%2?1:0;
+ if(co.reduce((a,b)=>a+b)%3||eo.reduce((a,b)=>a+b)%2)return 0;
+ const iv=a=>{let n=0;for(let i=a.length-1;i>=1;i--)for(let j=i-1;j>=0;j--)if(a[j]>a[i])n++;return n;};
+ return iv(cp)%2===iv(ep)%2?1:0;
 }
 function ap(f,c){
- const m=B[f];
- if(c){const p=new Array(8),o=new Array(8);for(let t=0;t<8;t++){const q=m[0][t];p[t]=cp[q];o[t]=(co[q]+m[1][t])%3;}cp=p;co=o;}
- else{const p=new Array(12),o=new Array(12);for(let t=0;t<12;t++){const q=m[2][t];p[t]=ep[q];o[t]=(eo[q]+m[3][t])%2;}ep=p;eo=o;}
+ const m=B[f],n=c?8:12,p=new Array(n),o=new Array(n);
+ for(let t=0;t<n;t++){const q=m[c?0:2][t];p[t]=(c?cp:ep)[q];o[t]=((c?co:eo)[q]+m[c?1:3][t])%(c?3:2);}
+ if(c){cp=p;co=o;}else{ep=p;eo=o;}
 }
 const FA=[1,1,2,6,24,120,720,5040,40320,362880,3628800,39916800,479001600];
 const ck=(n,k)=>{if(k<0||k>n||n<0)return 0;if(k>n-k)k=n-k;let s=1;for(let i=0;i<k;i++)s=s*(n-i)/(i+1);return s;};
@@ -107,31 +102,29 @@ function it(){
  const qT=pr(495*2187,A18,(i,m)=>{const s=i%495,t=(i/495)|0;return tw[t*18+m]*495+((fb[s*24*18+m]/24)|0);});
  const qU=pr(24*20160*2,M2,(i,m)=>{const p=i%2,s2=((i/2)|0)%24,c=((i/2/24)|0);return(ur[c*18+m]*24+fb[s2*18+m])*2+(p^PF[m]);});
  const qD=pr(24*20160*2,M2,(i,m)=>{const p=i%2,s2=((i/2)|0)%24,c=((i/2/24)|0);return(ud[c*18+m]*24+fb[s2*18+m])*2+(p^PF[m]);});
- T={tw,fl,fb,ur,ud,ul,ub,mg,qF,qT,qU,qD};
+ const qb=(n,q,ct)=>{const A=new Uint8Array(n*495*18);for(let c=0;c<n;c++)for(let s=0;s<495;s++)for(let m=0;m<18;m++)A[(c*495+s)*18+m]=q[ct[c*18+m]*495+((fb[s*24*18+m]/24)|0)];return A;};
+ const QF=qb(2048,qF,fl),QT=qb(2187,qT,tw);
+ T={tw,fl,fb,ur,ud,ul,ub,mg,qF,qT,qU,qD,QF,QT};
  return T;
 }
-function st(){return{fl:gF(),tw:gT(),fb:gS(),ur:gU(),ul:gL(),ub:gB(),pa:pa()};}
+function st(){return{fl:gF(),tw:gT(),fb:gS(),ur:gU(),ud:gD(),ul:gL(),ub:gB(),pa:pa()};}
 function nx(l,p2){
- const o=[],ls=p2?M2:A18;
- for(const m of ls){const f=(m/3)|0;if(l!==6&&(f===l||f===l-3))continue;o.push(m);}
- return o;
+ return(p2?M2:A18).filter(m=>{const f=(m/3)|0;return l===6||(f!==l&&f!==l-3);});
 }
 const N1=Array.from({length:7},(_,l)=>nx(l,0)),N2=Array.from({length:7},(_,l)=>nx(l,1));
 const PH=new Int8Array(64);
+const d1=(f,t,s)=>Math.max(T.qF[f*495+s],T.qT[t*495+s]),d2=(u,r,fb,p)=>Math.max(T.qD[(24*u+fb)*2+p],T.qU[(24*r+fb)*2+p]);
 function sv(s0,o){
  it();
  const ml=o.ml!==undefined?o.ml:22,nb=o.nb!==undefined?o.nb:Infinity,fi=!!o.fi;
- const d1=(f,t,s)=>Math.max(T.qF[f*495+s],T.qT[t*495+s]);
- const d2=(u,r,fb,p)=>Math.max(T.qD[(24*u+fb)*2+p],T.qU[(24*r+fb)*2+p]);
- const ph=PH;
+
+
  let bs=null,bl=ml+1,sp=0,sd=false;
  function p2(d,t,u,r,fb,p,l){
   if(++sp>nb){sd=true;return false;}
   if(t===0)return d2(u,r,fb,p)===0;
   if(d2(u,r,fb,p)>t)return false;
-  const nx2=N2[l];
-  for(let k=0;k<nx2.length;k++){
-   const m=nx2[k];ph[d]=m;
+  for(const m of N2[l]){PH[d]=m;
    if(p2(d+1,t-1,T.ud[u*18+m],T.ur[r*18+m],T.fb[fb*18+m],p^PF[m],(m/3)|0))return true;
    if(sd)return false;
   }
@@ -140,25 +133,23 @@ function sv(s0,o){
  function s2(d1v){
   let ur=s0.ur,fb=s0.fb,p=s0.pa,ul=s0.ul,ub=s0.ub;
   for(let i=0;i<d1v;i++){
-   const m=ph[i];
+   const m=PH[i];
    ur=T.ur[ur*18+m];fb=T.fb[fb*18+m];p^=PF[m];ul=T.ul[ul*18+m];ub=T.ub[ub*18+m];
   }
   const ud=T.mg[ul*336+ub];
   if(ud<0)return;
-  const l=d1v===0?6:(ph[d1v-1]/3)|0;
+  const l=d1v===0?6:(PH[d1v-1]/3)|0;
   const m2=d2(ud,ur,fb,p);
   for(let d=m2;d1v+d<bl;d++){
-   if(p2(d1v,d,ud,ur,fb,p,l)){bs=Array.from(ph.subarray(0,d1v+d));bl=d1v+d;if(fi)sd=true;return;}
+   if(p2(d1v,d,ud,ur,fb,p,l)){bs=[...PH.subarray(0,d1v+d)];bl=d1v+d;if(fi)sd=true;return;}
    if(sd)return;
   }
  }
  function p1(d,t,f,tw,s,l){
   if(++sp>nb){sd=true;return;}
-  if(t===0){if(d1(f,tw,s)===0&&(d===0||!P2[ph[d-1]]))s2(d);return;}
+  if(t===0){if(d1(f,tw,s)===0&&(d===0||!P2[PH[d-1]]))s2(d);return;}
   if(d1(f,tw,s)>t)return;
-  const nx1=N1[l];
-  for(let k=0;k<nx1.length;k++){
-   const m=nx1[k];ph[d]=m;
+  for(const m of N1[l]){PH[d]=m;
    p1(d+1,t-1,T.fl[f*18+m],T.tw[tw*18+m],(T.fb[s*24*18+m]/24)|0,(m/3)|0);
    if(sd)return;
   }
@@ -169,32 +160,97 @@ function sv(s0,o){
 // Rotations: two generator facelet perms (char = 35 + source index), their face
 // maps, and the 24 shortest words over x,y,X,Y (x,y = 90-degree turns about the
 // R/L and U/D axes). Words verified to cover all 24 whole-cube rotations.
-const PX="XWVUTSRQP.14-03,/2#$%&'()*+56789:;<=MJGNKHOLIFEDCBA@?>",PY="%(+$'*#&)56789:;<=GHIJKLMNODA>EB?FC@PQRSTUVWX,-./01234",FX="213540",FY="051324",W=["","x","y","X","Y","xx","xy","xY","yx","yy","yX","Xy","XY","Yx","YX","xxy","xxY","xyx","xyy","xyX","xYx","xYX","yyx","xxyy"];
+const PX="XWVUTSRQP.14-03,/2#$%&'()*+56789:;<=MJGNKHOLIFEDCBA@?>",PY="%(+$'*#&)56789:;<=GHIJKLMNODA>EB?FC@PQRSTUVWX,-./01234",FX="213540",FY="051324",W=" x y X Y xx xy xY yx yy yX Xy XY Yx YX xxy xxY xyx xyy xyX xYx xYX yyx xxyy".split(' ');
 function rg(s,c){const x=c=='x'||c=='X',P=x?PX:PY,G=x?FX:FY,n=c=='X'||c=='Y'?3:1;let o=s;for(let t=0;t<n;t++){let a='';for(let j=0;j<54;j++)a+=F[+G[F.indexOf(o[P.charCodeAt(j)-35])]];o=a;}return o;}
 function rc(s,w){let o=s;for(const c of w)o=rg(o,c);return o;}
 function mm(w){const t=[0,1,2,3,4,5];for(const c of w){const x=c=='x'||c=='X',G=x?FX:FY,n=c=='X'||c=='Y'?3:1;for(let k=0;k<n;k++)for(let f=0;f<6;f++)t[f]=+G[t[f]];}const m=[0,0,0,0,0,0];for(let f=0;f<6;f++)m[t[f]]=f;return m;}
-const ML=22,PB=750000,BB=5000000,FB=50000000;
+// v3 search: total-length bounded DFS, phase-1 depth iterated upward.
+// Prunes: h1>t and d+h1>=bl. At subgroup entry phase-2 completes optimally
+// (t2 from h2 upward); expansion stops at subgroup states. Children with
+// t>=4 are ordered by child phase-1 LB (precomputed QF/QT tables).
+const oLB=new Int32Array(64*18),oM=new Int32Array(64*18),tM=new Int32Array(64*18),bC=new Int32Array(16);
+function s3(s0,nb){
+ it();
+
+
+ let bs=null,bl=23,sp=0,sd=false;
+ function q2(d,t,u,r,fb,p,l){
+  if(++sp>nb){sd=true;return false;}
+  if(t===0)return d2(u,r,fb,p)===0;
+  if(d2(u,r,fb,p)>t)return false;
+  for(const m of N2[l]){PH[d]=m;
+   if(q2(d+1,t-1,T.ud[u*18+m],T.ur[r*18+m],T.fb[fb*18+m],p^PF[m],(m/3)|0))return true;
+   if(sd)return false;
+  }
+  return false;
+ }
+ function cp(d,ur,ul,ub2,fb,p,l){
+  const ud=T.mg[ul*336+ub2];
+  if(ud<0)return false;
+  const h2=d2(ud,ur,fb,p);
+  for(let t2=h2;d+t2<bl;t2++){
+   if(q2(d,t2,ud,ur,fb,p,l)){bs=[...PH.subarray(0,d+t2)];bl=d+t2;return true;}
+   if(sd)return false;
+  }
+  return false;
+ }
+ function q1(d,t,f,tw,ur,ul,ub2,fb,p,l){
+  if(++sp>nb){sd=true;return;}
+  const h1=d1(f,tw,(fb/24)|0);
+  if(h1>t)return;
+  if(d+h1>=bl)return;
+  if(h1===0){
+   if(d===0||!P2[PH[d-1]]){cp(d,ur,ul,ub2,fb,p,l);if(sd)return;}
+   return;
+  }
+  if(d+1>=bl)return;
+  if(t===0)return;
+  const nx=N1[l],rc1=m=>{PH[d]=m;q1(d+1,t-1,T.fl[f*18+m],T.tw[tw*18+m],T.ur[ur*18+m],T.ul[ul*18+m],T.ub[ub2*18+m],T.fb[fb*18+m],p^PF[m],(m/3)|0);};
+  if(t>=4){
+   const base=d*18;let n=0;
+   const s=(fb/24)|0,qfb=(f*495+s)*18,qtb=(tw*495+s)*18;
+   for(const m of nx){
+    const lb=Math.max(T.QF[qfb+m],T.QT[qtb+m]);
+    if(lb>t-1)continue;
+    if(d+1+lb>=bl)continue;
+    const i=base+n++;oLB[i]=lb;oM[i]=m;
+   }
+   bC.fill(0);
+   for(let a=0;a<n;a++)bC[oLB[base+a]]++;
+   for(let b=1;b<16;b++)bC[b]+=bC[b-1];
+   for(let a=n-1;a>=0;a--){const i=base+a;tM[base+--bC[oLB[i]]]=oM[i];}
+   for(let a=0;a<n;a++){rc1(tM[base+a]);if(sd)return;}
+   return;
+  }
+  for(const m of nx){rc1(m);if(sd)return;}
+ }
+ for(let dv=d1(s0.fl,s0.tw,(s0.fb/24)|0);dv<bl&&!sd;dv++)q1(0,dv,s0.fl,s0.tw,s0.ur,s0.ul,s0.ub,s0.fb,s0.pa,6);
+ return{mv:bs,nd:Math.min(sp,nb)};
+}
+const ML=22;
 function sc(s){
  if(!pf(s.trim()))return'U';
  let best=null,bl=ML+1;
+ const upd=(r,mv)=>{if(mv&&mv.length<bl){const m=mm(W[r]);best=mv.map(z=>m[(z/3)|0]*3+z%3);bl=mv.length;}};
  const pb=[];
  for(let r=0;r<24;r++){
   if(!pf(rc(s,W[r])))continue;
-  const res=sv(st(),{ml:ML,nb:PB});
-  pb.push({r,l:res.mv?res.mv.length:99,nd:res.nd,mv:res.mv});
-  if(res.mv&&res.mv.length<bl){const m=mm(W[r]);best=res.mv.map(z=>m[(z/3)|0]*3+z%3);bl=res.mv.length;}
+  const res=sv(st(),{ml:ML,nb:500000});
+  pb.push({r,l:res.mv?res.mv.length:99,nd:res.nd});
+  upd(r,res.mv);
  }
  pb.sort((a,b)=>a.l-b.l||a.nd-b.nd);
- for(let k=0;k<2;k++){
+ for(let k=0;k<5;k++){
+  if(k>=2&&bl<21)break;
   const p=pb[k];
-  if(!p||!p.mv)continue;
+  if(!p||p.l>22)continue;
   if(!pf(rc(s,W[p.r])))continue;
-  const res=sv(st(),{ml:ML,nb:BB});
-  if(res.mv&&res.mv.length<bl){const m=mm(W[p.r]);best=res.mv.map(z=>m[(z/3)|0]*3+z%3);bl=res.mv.length;}
+  const res=s3(st(),k===4?2000000:4000000);
+  upd(p.r,res.mv);
  }
  if(!best){
   pf(s.trim());
-  const r2=sv(st(),{ml:ML,nb:FB,fi:true});
+  const r2=sv(st(),{ml:ML,nb:50000000,fi:true});
   if(r2.mv)best=r2.mv;
  }
  return best?best.map(x=>F[(x/3)|0]+['','2',"'"][x%3]).join(' '):'U';
