@@ -165,9 +165,8 @@ function rg(s,c){const x=c=='x'||c=='X',P=x?PX:PY,G=x?FX:FY,n=c=='X'||c=='Y'?3:1
 function rc(s,w){let o=s;for(const c of w)o=rg(o,c);return o;}
 function mm(w){const t=[0,1,2,3,4,5];for(const c of w){const x=c=='x'||c=='X',G=x?FX:FY,n=c=='X'||c=='Y'?3:1;for(let k=0;k<n;k++)for(let f=0;f<6;f++)t[f]=+G[t[f]];}const m=[0,0,0,0,0,0];for(let f=0;f<6;f++)m[t[f]]=f;return m;}
 // v3 search: total-length bounded DFS, phase-1 depth iterated upward.
-// Prunes: h1>t and d+h1>=bl. At subgroup entry phase-2 completes optimally
-// (t2 from h2 upward); expansion stops at subgroup states. Children with
-// t>=4 are ordered by child phase-1 LB (precomputed QF/QT tables).
+// At subgroup entry phase-2 completes optimally; children with t>=4 are
+// ordered by child phase-1 LB (precomputed QF/QT tables).
 const oLB=new Int32Array(64*18),oM=new Int32Array(64*18),tM=new Int32Array(64*18),bC=new Int32Array(16);
 function s3(s0,nb){
  it();
@@ -235,25 +234,25 @@ function sc(s){
  const pb=[];
  for(let r=0;r<24;r++){
   if(!pf(rc(s,W[r])))continue;
-  const res=sv(st(),{ml:ML,nb:500000});
+  const res=sv(st(),{ml:ML,nb:5e5});
   pb.push({r,l:res.mv?res.mv.length:99,nd:res.nd});
   upd(r,res.mv);
  }
  pb.sort((a,b)=>a.l-b.l||a.nd-b.nd);
- const p0=pb[0]?pb[0].l:99;
+ const p0=pb[0].l;
  for(let k=0;k<5;k++){
   if(k>=2&&bl<21)break;
   const p=pb[k];
   if(!p||p.l>22)continue;
   if(!pf(rc(s,W[p.r])))continue;
-  const nb=k===0?(p0<=16?1000000:p0<=18?2500000:5000000):k===1?(p0<=16?0:p0<=18?1000000:1500000):k===4?2000000:4000000;
+  const nb=k===0?(p0<=16?1e6:p0<=18?25e5:5e6):k===1?(p0<=16?0:p0<=18?1e6:15e5):k===4?2e6:4e6;
   if(!nb)continue;
   const res=s3(st(),nb);
   upd(p.r,res.mv);
  }
  if(!best){
   pf(s.trim());
-  const r2=sv(st(),{ml:ML,nb:50000000,fi:true});
+  const r2=sv(st(),{ml:ML,nb:5e7,fi:true});
   if(r2.mv)best=r2.mv;
  }
  return best?best.map(x=>F[(x/3)|0]+['','2',"'"][x%3]).join(' '):'U';
