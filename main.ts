@@ -240,12 +240,15 @@ function sc(s){
   upd(r,res.mv);
  }
  pb.sort((a,b)=>a.l-b.l||a.nd-b.nd);
+ const p0=pb[0]?pb[0].l:99;
  for(let k=0;k<5;k++){
   if(k>=2&&bl<21)break;
   const p=pb[k];
   if(!p||p.l>22)continue;
   if(!pf(rc(s,W[p.r])))continue;
-  const res=s3(st(),k===4?2000000:4000000);
+  const nb=k===0?(p0<=16?1000000:p0<=18?2500000:5000000):k===1?(p0<=16?0:p0<=18?1000000:1500000):k===4?2000000:4000000;
+  if(!nb)continue;
+  const res=s3(st(),nb);
   upd(p.r,res.mv);
  }
  if(!best){
